@@ -103,16 +103,14 @@
                 },
                 "201-failed": {
                   "summary": "O banco recusou a emissão (status failed)",
-                  "description": "Sem `dueDate`: PIX imediato, válido por 24 h (`expiresIn` padrão). Pagador opcional.",
                   "value": {
                     "amount": 8990,
-                    "description": "Pedido 1042",
+                    "description": "recusar",
                     "externalId": "pedido-1042"
                   }
                 },
                 "202-processing": {
                   "summary": "Banco ainda emitindo",
-                  "description": "Sem `dueDate`: PIX imediato, válido por 24 h (`expiresIn` padrão). Pagador opcional.",
                   "value": {
                     "amount": 8990,
                     "description": "Pedido 1042",

@@ -39,9 +39,9 @@ Em **Cobranças → Modelos**, crie um modelo de **PIX** com **valor** e **venci
 
 Em **Chaves de API → Nova chave**:
 
-| Campo | O que escolher para esta coleção |
+| Campo | O que escolher |
 |---|---|
-| Nome | `Postman` (só para você reconhecer) |
+| Nome | Um nome para você reconhecer (por exemplo, `testes locais`) |
 | Ambiente | **Teste** (`sk_test_`) |
 | Produtos | **PIX** e **Boleto** (cada um pode ter integração e modelo próprios; deixe vazio para usar os padrões) |
 | Escopos | Todos, **inclusive `charges:refund`**, que não vem marcado (devolução tira dinheiro da conta) |
@@ -60,13 +60,14 @@ Os avisos dizem ao seu sistema quando o PIX foi emitido, pago ou devolvido. Para
 2. Em **Contas → Simulador → Avisos ao seu sistema**, cadastre `https://…/seu/endpoint` e guarde o segredo `whsec_…` (ele só aparece agora).
 3. Clique em **Enviar aviso de teste** e confira a assinatura (seção **Avisos (webhooks)**).
 
-## Passo 7: configure o Postman
+## Passo 7: teste a chave
 
-1. Importe o ambiente **SinapsePay sandbox** e selecione-o no canto superior direito.
-2. Cole a chave em `apiKey` (e a só de PIX em `apiKeyPixOnly`, se criou) e o id do modelo em `templateId`.
-3. Rode **Testar a chave (PIX)** abaixo. `200` com uma lista (mesmo vazia) quer dizer que está tudo certo.
+```bash
+curl https://api.sinapsepay.com.br/v1/pix?limit=1 \
+  -H "Authorization: Bearer $SINAPSEPAY_SK_TEST"
+```
 
-> As requisições que dependem de um passo opcional (`templateId`, `apiKeyPixOnly`, boleto) são **puladas sozinhas** quando a variável está vazia, para o Runner não ficar vermelho.
+`200` com uma lista (mesmo vazia) quer dizer que está tudo certo. `401`: confira a chave. Depois, siga para **PIX Cobrança** e emita o primeiro PIX.
 
 ## Limites do sandbox
 
