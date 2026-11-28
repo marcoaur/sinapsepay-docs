@@ -1,0 +1,45 @@
+---
+title: "Boleto"
+subtitle: "Boleto registrado, com multa, juros e desconto"
+---
+
+O **boleto registrado** com linha digitável e código de barras, pago em qualquer banco, lotérica ou app, até o vencimento e depois dele, com multa e juros.
+
+## Como é diferente do PIX
+
+| | Boleto |
+|---|---|
+| Emissão | Sempre assíncrona: a criação responde **`202`** (`processing`). Quando o banco registra, chega o aviso `charge.issued`; a linha digitável vem na consulta (`GET /v1/boletos/{id}`), não no aviso |
+| Vencimento | **Obrigatório** (`dueDate` ou modelo com vencimento) |
+| Pagador | **Obrigatório, com endereço completo** |
+| Condições | Multa, juros, desconto e até 5 mensagens (as instruções impressas) |
+| Crédito | `payments[].creditedOn` traz o dia em que o dinheiro entra na conta, que pode ser depois do dia do pagamento (`paidAt`) |
+| Devolução | Não existe pela API |
+
+## Ciclo de vida
+
+```text
+processing ─▶ pending ─┬─▶ paid
+                       ├─▶ overdue ─▶ paid (com multa e juros)
+                       ├─▶ canceling ─▶ canceled
+                       └─▶ marked_paid
+processing ─▶ failed (veja failureReason)
+```
+
+## Emitir
+
+O mesmo endpoint, `POST /v1/boletos`, para todas as formas. Veja em **Examples** o boleto mínimo, o completo e o criado pelo modelo.
+
+## Acompanhar
+
+Consultar e listar boletos funciona como no PIX. A consulta também pergunta ao banco quando o boleto está em aberto.
+
+## Simular o pagamento (sandbox)
+
+O Simulador paga o boleto como um banco, inclusive vencido. O aviso `charge.paid` chega como em produção.
+
+> O Simulador paga o valor original: multa, juros e desconto só são calculados por bancos reais.
+
+## Cancelar ou dar baixa
+
+**Cancelar** (o banco deixa de aceitar o boleto) ou dar **baixa manual** (você recebeu por fora). As regras são as mesmas do PIX (seção **PIX: cancelar ou dar baixa**).

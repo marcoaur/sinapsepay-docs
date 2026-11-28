@@ -1,0 +1,31 @@
+---
+title: "Erros e testes de falha"
+subtitle: "Como tratar cada erro e como provocar falhas no sandbox"
+---
+
+## Como tratar
+
+- **`422 VALIDATION_ERROR`**: mostre `errors` campo a campo. Vêm **todos** os problemas de uma vez.
+- **`409`**: a situação da cobrança não permite. Não repita igual: leia o `code`.
+- **`400`, `401`, `403`**: configuração ou bug do seu lado. Não adianta repetir.
+- **`429` e `5xx`**: repita depois, com a **mesma** `Idempotency-Key`.
+
+## Testar falhas no sandbox
+
+O Simulador recusa de propósito, para você testar o tratamento de falhas sem um banco de verdade:
+
+| Para ver | Faça |
+|---|---|
+| Emissão recusada (`failed`, aviso `charge.failed`) | Crie a cobrança com `"description": "recusar"` (requisição **Emissão recusada pelo banco**, abaixo) |
+| Devolução recusada (`failed`, aviso `charge.refund_failed`) | Peça a devolução com um `reason` que contenha `recusar` |
+| Credencial do banco recusada | Envie a credencial do Simulador com um segredo que contenha `invalido` |
+
+> Vencimento (`overdue`) e expiração (`expired`) dependem do relógio: crie um PIX imediato com `expiresIn: 60` e consulte depois de 1 a 2 minutos para ver `expired`. O `overdue` não dá para provocar no sandbox: o vencimento precisa ser hoje ou depois, e a cobrança só vence no dia seguinte.
+
+## Idempotência na prática
+
+As três requisições com `Idempotency-Key` fixa mostram:
+
+1. Primeiro pedido: cria (`201`/`202`).
+2. Mesmo pedido, mesma chave: devolve **a mesma cobrança** e não cria outra.
+3. Mesma chave, outro corpo: `422` em `Idempotency-Key`.

@@ -1,0 +1,90 @@
+---
+title: "Cadastro e chave de API de teste"
+subtitle: "Do zero à primeira cobrança de teste, em 10 minutos"
+---
+
+Do zero à primeira cobrança de teste. Tudo aqui acontece no **sandbox**: o banco é o **Simulador**, que se comporta como um banco de verdade (emite, paga, devolve e avisa), sem dinheiro de verdade e sem precisar de conta em banco.
+
+## Passo 1: crie a conta
+
+1. Acesse [painel.sinapsepay.com.br/signup](https://painel.sinapsepay.com.br/signup).
+2. Informe o **e-mail**. Chega um **código de 6 caracteres**, válido por 10 minutos (3 tentativas).
+3. Informe o código, o seu **nome**, uma **senha** e o **CNPJ** da empresa. A razão social vem da Receita Federal.
+
+> A organização nasce **em análise**. Em cerca de 1 minuto conferimos o CNPJ e ela passa para **sandbox**: pronta para testar.
+
+## Passo 2: prepare o Simulador
+
+No **Início** do painel, clique em **Preparar o Simulador**. Em um clique ficam prontos:
+
+- a **conta bancária** do Simulador;
+- a **integração de PIX Cobrança** (a primeira do produto vira a padrão);
+- a **credencial do banco** dessa integração, já testada e ativa.
+
+> Dois acessos diferentes, não confunda: a **credencial do banco** (fica na integração; é como a SinapsePay fala com o banco) e a **chave de API** (`sk_test_`/`sk_live_`; é como o seu sistema fala com a SinapsePay). No Simulador, a credencial do banco é criada por você.
+
+## Passo 3: ligue o boleto (opcional, para a seção **Boleto**)
+
+Em **Contas → Simulador**, crie uma **integração de Boleto** (no Simulador qualquer convênio serve, por exemplo `123456`) e envie a credencial do banco (no Simulador qualquer valor serve, exceto um segredo com a palavra `invalido`, que simula uma credencial recusada).
+
+## Passo 4: crie um modelo (opcional, para a seção **PIX: emitir**)
+
+Em **Cobranças → Modelos**, crie um modelo de **PIX** com **valor** e **vencimento em dias**. Copie o **ID** do modelo: ele vai na variável `templateId`.
+
+> **Não marque esse modelo como padrão.** O modelo padrão vale para toda cobrança sem `templateId`, e um padrão com vencimento transforma o “PIX imediato” das outras pastas em PIX com vencimento, que exige pagador. Para ignorar qualquer modelo numa cobrança, envie `"templateId": "none"`.
+
+> **Por que modelos?** O que se repete em toda cobrança (valor de um plano, multa, juros, desconto, mensagens) fica no modelo. A requisição manda só o que muda, como o pagador. O que vier na requisição sempre vale mais que o modelo.
+
+## Passo 5: crie a chave de API de teste
+
+Em **Chaves de API → Nova chave**:
+
+| Campo | O que escolher para esta coleção |
+|---|---|
+| Nome | `Postman` (só para você reconhecer) |
+| Ambiente | **Teste** (`sk_test_`) |
+| Produtos | **PIX** e **Boleto** (cada um pode ter integração e modelo próprios; deixe vazio para usar os padrões) |
+| Escopos | Todos, **inclusive `charges:refund`**, que não vem marcado (devolução tira dinheiro da conta) |
+| IPs permitidos | Vazio no teste. Em produção, coloque os IPs dos seus servidores |
+| Validade | Vazia (ou uma data, se quiser que expire sozinha) |
+
+Confirme com a sua senha. O **segredo aparece uma única vez**: copie agora. A SinapsePay guarda só uma impressão dele e não consegue mostrá-lo de novo. Perdeu? Revogue e crie outra.
+
+> Para o teste do `403 PRODUCT_NOT_ALLOWED` (seção **Erros e testes**), crie uma segunda chave só com **PIX**.
+
+## Passo 6: receba os avisos (opcional, recomendado)
+
+Os avisos dizem ao seu sistema quando o PIX foi emitido, pago ou devolvido. Para recebê-los na sua máquina durante os testes:
+
+1. Abra um túnel para a porta local: `ngrok http 3000` ou `cloudflared tunnel --url http://localhost:3000`.
+2. Em **Contas → Simulador → Avisos ao seu sistema**, cadastre `https://…/seu/endpoint` e guarde o segredo `whsec_…` (ele só aparece agora).
+3. Clique em **Enviar aviso de teste** e confira a assinatura (seção **Avisos (webhooks)**).
+
+## Passo 7: configure o Postman
+
+1. Importe o ambiente **SinapsePay sandbox** e selecione-o no canto superior direito.
+2. Cole a chave em `apiKey` (e a só de PIX em `apiKeyPixOnly`, se criou) e o id do modelo em `templateId`.
+3. Rode **Testar a chave (PIX)** abaixo. `200` com uma lista (mesmo vazia) quer dizer que está tudo certo.
+
+> As requisições que dependem de um passo opcional (`templateId`, `apiKeyPixOnly`, boleto) são **puladas sozinhas** quando a variável está vazia, para o Runner não ficar vermelho.
+
+## Limites do sandbox
+
+| Item | Máximo |
+|---|---|
+| Cobranças | 100 por dia (depois, `429`) |
+| Contas conectadas | 3 |
+| Integrações | 3 |
+| Chaves de API | 5 |
+
+Na produção esses limites não existem.
+
+## Deu errado?
+
+| Resposta | Causa provável | Solução |
+|---|---|---|
+| `401 API_KEY_INVALID` | Chave colada pela metade, revogada ou vencida | Confira `apiKey` no ambiente selecionado |
+| `403 MISSING_SCOPE` | Falta o escopo na chave | Crie uma chave com todos os escopos |
+| `403 PRODUCT_NOT_ALLOWED` | A chave não tem o produto (PIX ou boleto) | Marque o produto na chave |
+| `409 NO_INTEGRATION` | Sem integração pronta do tipo no sandbox | Passos 2 e 3 |
+| `409 NO_ACTIVE_CREDENTIAL` | Integração sem credencial ativa | Envie a credencial da integração |

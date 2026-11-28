@@ -1,0 +1,69 @@
+# Gerado por Sinapsepay-utils/postman/fern.mjs a partir de guia.md e openapi.json: edite lá e gere de novo.
+instances:
+  - url: sinapsepay-api.docs.buildwithfern.com
+
+title: SinapsePay API
+
+favicon: assets/favicon.svg
+logo:
+  light: assets/logo-claro.png
+  dark: assets/logo-escuro.png
+  height: 28
+  href: https://sinapsepay.com.br
+
+colors:
+  accent-primary:
+    light: "#0b6b72"
+    dark: "#6fd0c8"
+  background:
+    light: "#ffffff"
+    dark: "#15171c"
+  border:
+    light: "#e4e6ea"
+    dark: "#2a2e37"
+
+navbar-links:
+  - type: minimal
+    text: Site
+    url: https://sinapsepay.com.br
+  - type: minimal
+    text: Portal
+    url: https://painel.sinapsepay.com.br
+  - type: filled
+    text: Criar conta grátis
+    url: https://painel.sinapsepay.com.br/signup
+
+tabs:
+  guia:
+    display-name: Guia
+    icon: book-open
+  api:
+    display-name: Referência da API
+    icon: code
+
+navigation:
+  - tab: guia
+    layout:
+      - section: Comece aqui
+        contents:
+          - page: Visão geral
+            path: pages/visao-geral.mdx
+          - page: Cadastro e chave de API de teste
+            path: pages/comece-aqui.mdx
+      - section: Produtos
+        contents:
+          - page: PIX Cobrança
+            path: pages/pix.mdx
+          - page: Boleto
+            path: pages/boleto.mdx
+      - section: Integração
+        contents:
+          - page: Avisos ao seu sistema (webhooks)
+            path: pages/avisos.mdx
+          - page: Erros e testes de falha
+            path: pages/erros.mdx
+          - page: Ir para produção
+            path: pages/producao.mdx
+  - tab: api
+    layout:
+      - api: Referência da API

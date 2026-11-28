@@ -1,0 +1,20 @@
+---
+title: "Ir para produção"
+subtitle: "Da sk_test_ à sk_live_"
+---
+
+No código, ir para produção é **só trocar a chave**: `sk_test_` por `sk_live_`. O formato, os eventos e a assinatura dos avisos são os mesmos. O que leva tempo é o lado do banco e do cadastro (em geral, alguns dias úteis).
+
+## Checklist
+
+1. **Conta PJ num banco atendido.** O passo a passo abaixo é o do **Sicoob** (PIX e boleto). O **BTG** também está no ar, só com PIX imediato: para ele, fale com a gente. Os outros bancos estão a caminho.
+2. **Certificado A1 e-CNPJ** da própria empresa (`.pfx` e senha): o CNPJ do certificado precisa ser o do cadastro.
+3. **Aplicativo no portal do Sicoob** ([developers.sicoob.com.br](https://developers.sicoob.com.br)): envie a parte pública do certificado, ative **PIX Recebimentos** com os escopos `cob.*`, `cobv.*`, `pix.read`, `pix.write`, `webhook.read` e `webhook.write`, e anote o `client_id`.
+4. **Chave PIX** da conta que vai receber.
+5. **Aprovação do cadastro**: peça em contato@sinapsepay.com.br. Proposta e contrato chegam por e-mail.
+6. **No painel**, depois da aprovação:
+   - conecte a conta em **produção** e crie a integração com a chave PIX;
+   - envie a credencial (`client_id` e o certificado): a SinapsePay testa, ativa e cadastra o aviso no banco;
+   - cadastre a URL dos avisos de produção;
+   - crie a `sk_live_`, de preferência com os **IPs permitidos** dos seus servidores.
+7. **Primeira cobrança real** de poucos centavos, paga de **outra** conta, e confira o `charge.paid`.

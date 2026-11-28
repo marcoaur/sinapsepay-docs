@@ -1,0 +1,185 @@
+---
+title: "Visão geral"
+subtitle: "Cobranças PIX e boleto na conta PJ da sua empresa"
+---
+
+[Site](https://sinapsepay.com.br) · [Portal (painel)](https://painel.sinapsepay.com.br) · [Criar conta grátis](https://painel.sinapsepay.com.br/signup) · [Documentação](https://sinapsepay.com.br/docs) · [Contrato OpenAPI](https://sinapsepay.com.br/openapi.json) · [Suporte](mailto:contato@sinapsepay.com.br)
+
+Cobre seus clientes por **PIX** e **boleto** direto na conta PJ da sua empresa. A SinapsePay conversa com o banco por você: emite, acompanha, avisa o seu sistema quando o dinheiro entra e devolve quando precisa. O dinheiro nunca passa pela SinapsePay. Ele cai na sua conta, no banco que você conectou.
+
+> **Por onde começar?** Abra a seção **Comece aqui**: em 10 minutos você cria a conta, gera a chave de API de teste e faz a primeira cobrança, sem dinheiro de verdade.
+
+## Como a API funciona
+
+```text
+Seu sistema ──(sk_test_ / sk_live_)──▶ SinapsePay ──(credencial do banco)──▶ Banco (Sicoob, Simulador…)
+     ▲                                     │
+     └────────── avisos assinados ◀────────┘   charge.issued · charge.paid · charge.refunded …
+```
+
+1. Seu sistema **cria a cobrança** (`POST /v1/pix` ou `POST /v1/boletos`).
+2. A SinapsePay **registra no banco** e devolve o QR Code (PIX) ou a linha digitável (boleto).
+3. O cliente paga no app do banco dele.
+4. O banco avisa a SinapsePay, que **avisa o seu sistema** (`charge.paid`) e deixa a cobrança `paid`.
+
+## Glossário
+
+| Termo | O que é |
+|---|---|
+| **Cobrança** (`Charge`) | O pedido de pagamento: um PIX ou um boleto, com valor, situação (`status`) e histórico |
+| **Copia e cola** (`pix.copyPaste`) | O código PIX em texto (BR Code), que o pagador cola no app do banco |
+| **txid** | O identificador da cobrança PIX no Banco Central |
+| **endToEndId** | O identificador de **um pagamento** PIX no Banco Central (32 caracteres, começa com `E`). É por ele que se devolve |
+| **PIX com vencimento** (cobv) | O PIX com data, multa, juros e desconto, no padrão do Banco Central |
+| **Linha digitável** | Os 47 números do boleto, para digitar ou colar no app |
+| **Baixa manual** | Encerrar a cobrança porque o dinheiro chegou por fora (`mark-paid`). Não confundir com **cancelar** (`cancel`), que tira a cobrança do banco sem pagamento |
+| **Chave de API** | `sk_test_…`/`sk_live_…`: como o seu sistema se identifica na SinapsePay |
+| **Credencial do banco** | O acesso da SinapsePay à API do banco, guardado na integração (no Sicoob: `client_id` e certificado) |
+| **Simulador** | O banco de mentira do sandbox: emite, paga e devolve sem dinheiro de verdade |
+| **Modelo** | Condições salvas no painel (valor, multa, juros, desconto, mensagens) que a cobrança herda |
+| **Integração** | Um produto (PIX ou boleto) ligado a uma conta bancária, com a credencial do banco |
+
+## Convenções
+
+| Tema | Regra |
+|---|---|
+| Endereço | `https://api.sinapsepay.com.br/v1` (o mesmo para teste e produção: a chave decide o ambiente) |
+| Formato | JSON UTF-8, nomes em inglês (`camelCase`) |
+| Valores | **Inteiros em centavos**: `8990` = R$ 89,90. Nunca envie `89.90` |
+| Datas | `AAAA-MM-DD` (vencimento, pagamento); data e hora em ISO 8601, UTC na resposta (`2026-12-01T12:52:08Z`). “Hoje” é sempre no horário de Brasília |
+| Ids | UUID. O `id` da cobrança é v7 (ordenável pela criação) |
+| Campos vazios | Ficam **fora** da resposta (não vêm `null`). Exceções: `terms` (`{}`), `payments` (`[]`) e `restrictive` (`false`) sempre vêm, e dentro de `payments[]` os campos sem valor vêm `null` |
+| Produto | No caminho: `/v1/pix` ou `/v1/boletos`. Os dois têm as mesmas operações (o boleto não tem devolução) |
+
+## Autenticação
+
+Toda chamada leva a sua chave de API no cabeçalho `Authorization`, depois da palavra `Bearer` e de um espaço (nesta coleção, a variável `{{apiKey}}` já faz isso):
+
+```http
+Authorization: Bearer {{apiKey}}
+```
+
+| Prefixo | Ambiente | Banco |
+|---|---|---|
+| `sk_test_` | Sandbox | O **Simulador** (emite, paga e devolve sem dinheiro de verdade) |
+| `sk_live_` | Produção | O seu banco real. Só depois da aprovação da organização |
+
+A chave tem **escopos** (o que ela pode fazer) e **produtos** (PIX, boleto ou os dois):
+
+| Escopo | Libera |
+|---|---|
+| `charges:read` | Consultar e listar |
+| `charges:create` | Criar (e simular o pagamento, no sandbox) |
+| `charges:cancel` | Cancelar no banco |
+| `charges:mark_paid` | Dar baixa (recebido por fora) |
+| `charges:refund` | Devolver PIX (dinheiro saindo da sua conta: não vem marcado por padrão) |
+
+> **A chave herda quem a criou.** Ela nunca pode mais do que a pessoa que a criou, e mudanças nas permissões dessa pessoa valem em até 10 s. Se essa pessoa sair da organização, a chave passa a responder `401`. Crie a `sk_live_` com um usuário estável, como o dono ou um usuário de serviço.
+
+## Idempotência: repita sem medo
+
+Todo `POST` que cria, cancela, baixa ou devolve exige `Idempotency-Key`. É um texto seu (até 255 caracteres) que identifica **aquele** pedido por 24 horas.
+
+- A conexão caiu no meio? **Repita com a mesma chave e o mesmo corpo**: volta o mesmo HTTP, com a cobrança **como está agora**, sem cobrança em dobro.
+- O corpo é comparado **byte a byte**. Guarde e reenvie exatamente o mesmo texto: o mesmo JSON com outra ordem de campos ou outros espaços conta como outro pedido e dá `422` em `Idempotency-Key`.
+- Se o pedido deu erro (um `409`, um `422` de validação), a chave fica livre: corrija e tente de novo com ela.
+- Boa prática: use o id da operação no seu sistema (`pedido-1042`, `devolucao-1042-1`). Nesta coleção, `{{$guid}}` gera uma nova a cada envio.
+
+## Erros
+
+Sempre o mesmo formato. Trate pelo `code` (estável); `message` é para pessoas.
+
+```json
+{ "code": "VALIDATION_ERROR", "message": "Verifique os campos destacados",
+  "errors": { "payer.document": "CPF ou CNPJ inválido", "amount": "Informe o valor (ou use um modelo com valor)" } }
+```
+
+| HTTP | `code` | Causa | Repetir? |
+|---|---|---|---|
+| `400` | `INVALID_JSON` | Corpo que não é JSON, ou campo com tipo errado (`"amount": "abc"`) | Não: corrija |
+| `400` | `IDEMPOTENCY_KEY_REQUIRED` | `POST` sem `Idempotency-Key` (ou com mais de 255 caracteres) | Não: corrija |
+| `401` | `API_KEY_INVALID` | Chave ausente, inválida, vencida, revogada ou de quem saiu da organização | Não |
+| `403` | `MISSING_SCOPE` | A chave não tem o escopo da operação | Não |
+| `403` | `PRODUCT_NOT_ALLOWED` | A chave não tem o produto do caminho (PIX ou boleto) | Não |
+| `403` | `IP_NOT_ALLOWED` | O IP não está na lista da chave | Não |
+| `403` | `ORGANIZATION_NOT_APPROVED` | `sk_live_` com a organização ainda não aprovada | Não |
+| `403` | `ORGANIZATION_BLOCKED` | Organização bloqueada | Não: fale com a gente |
+| `404` | `CHARGE_NOT_FOUND` | Id que não existe, de outro produto ou de outro ambiente | Não |
+| `404` | `INTEGRATION_NOT_FOUND` | A integração da chave foi apagada | Não |
+| `409` | `CHARGE_NOT_OPEN`, `CHARGE_NOT_PAID`, `NOTHING_TO_REFUND`, `REFUND_EXPIRED`, `NOT_SIMULATOR` | A situação da cobrança não permite | Não igual: leia o `code` |
+| `409` | `EXTERNAL_ID_IN_USE` | O seu `externalId` já foi usado (em qualquer ambiente) | Não: use outro |
+| `409` | `NO_INTEGRATION`, `INTEGRATION_INACTIVE`, `PRODUCT_UNAVAILABLE`, `NO_ACTIVE_CREDENTIAL` | Falta configurar a conta, a integração ou a credencial do banco no painel | Depois de configurar |
+| `422` | `VALIDATION_ERROR` | Campos a corrigir: `errors` traz **todos** de uma vez | Não: corrija |
+| `422` | `VALIDATION_ERROR` com só `errors.integration` | Duas integrações ativas do produto e nenhuma padrão. Vem sozinho, antes da validação dos campos | Depois de escolher a padrão no painel |
+| `429` | `TOO_MANY_ATTEMPTS` | Limite da chave ou cota do sandbox | Sim, depois do `Retry-After` |
+| `500` | `INTERNAL_ERROR` | Falha nossa | Sim, com a **mesma** `Idempotency-Key` |
+| `503` | `SERVER_BUSY` | Pico de carga | Sim, depois do `Retry-After` |
+
+> Mande um `X-Request-Id` seu em cada chamada: ele volta como `requestId` no erro e é o que o suporte precisa para achar o caso.
+
+## Limites
+
+| Limite | Valor |
+|---|---|
+| Requisições por chave `sk_live_` | 20 por segundo, picos de 40 |
+| Requisições por chave `sk_test_` | 5 por segundo, picos de 10 |
+| Cobranças no sandbox | 100 por dia por organização |
+| Página da lista | 1 a 100 itens (padrão 20) |
+
+## Receitas: os casos mais comuns, de ponta a ponta
+
+### Checkout com PIX
+
+1. No “finalizar compra”, crie o PIX com um id **por tentativa** (`pedido-1042-t1`) como `externalId` e como `Idempotency-Key`:
+   ```http
+   POST /v1/pix
+   Idempotency-Key: pedido-1042-t1
+   { "amount": 8990, "description": "Pedido 1042", "externalId": "pedido-1042-t1", "expiresIn": 1800 }
+   ```
+2. Olhe o `status` da resposta:
+   - `201` com `pending`: mostre `pix.qrCodeImage` e o botão “copiar” com `pix.copyPaste`.
+   - `201` com `failed`: o banco recusou; mostre `failureReason` e não exiba QR Code.
+   - `202` (`processing`): mostre “gerando o PIX…”. Quando chegar o aviso `charge.issued`, faça `GET /v1/pix/{id}` para pegar o QR Code (o aviso não traz o QR), ou repita o mesmo pedido.
+3. No aviso `charge.paid` (seção **Avisos (webhooks)**), confira a assinatura, ache o pedido pelo `charge.externalId` e libere.
+4. Expirou (`charge.expired`) e o cliente quer pagar? Crie **outra tentativa**: `pedido-1042-t2`. Repetir `t1` devolveria o PIX expirado (por 24 h) ou daria `409 EXTERNAL_ID_IN_USE`.
+5. Rede de segurança: se o cliente diz que pagou e o aviso não chegou, `GET /v1/pix/{id}` consulta o banco na hora.
+
+> O `externalId` é único **somando sandbox e produção**. Use um prefixo por ambiente (`test-pedido-1042-t1`) para os testes não ocuparem os ids de produção.
+
+### Mensalidade (assinatura)
+
+1. Crie no painel um **modelo** com o valor do plano, vencimento em dias, multa e juros (seção **Comece aqui**, passo 4).
+2. Todo mês, para cada cliente, crie a cobrança mandando só o pagador e o seu identificador:
+   ```json
+   { "templateId": "…", "externalId": "mensalidade-2026-12-cliente-88", "payer": { "name": "Maria Souza", "document": "52998224725" } }
+   ```
+   Use PIX (seção **PIX Cobrança**) ou boleto (seção **Boleto**, com endereço). O `externalId` por mês e cliente impede cobrar duas vezes.
+3. Precisa saber quem está em atraso? Marque a cobrança como restritiva (`restrictive: true`, com `restrictiveGraceDays`). Na API, a resposta traz os dois campos; para agir no dia seguinte ao vencimento, varra as cobranças `overdue` (não há aviso de vencimento).
+
+### Conciliação diária
+
+Os filtros da lista são pela **data de criação**. Uma cobrança criada no mês passado e paga ontem não aparece em “criadas ontem”. Por isso a conciliação tem duas partes:
+
+1. **O que entrou:** registre cada `charge.paid` (seção **Avisos (webhooks)**) no seu sistema. É a fonte dos pagamentos do dia.
+2. **O que está em aberto:** varra o que ainda espera pagamento e confira com o seu sistema:
+   ```http
+   GET /v1/pix?status=pending&limit=100
+   GET /v1/pix?status=overdue&limit=100
+   ```
+
+Siga `startingAfter` enquanto `hasMore` for `true`. Para cada cobrança, `payments[]` traz quanto entrou (`paidAmount`), quando (`paidAt`) e em que dia o dinheiro chega na conta (`creditedOn`).
+
+> Datas com fuso na URL: codifique o `+` como `%2B` (`2026-12-01T00:00:00%2B01:00`) ou use `Z`/`-03:00`. Um `+` cru vira espaço e a resposta é `422`.
+
+### Estorno ao cliente
+
+`POST /v1/pix/{id}/refunds` com o valor (ou vazio, para tudo), a `Idempotency-Key` da devolução no seu sistema e o aviso `charge.refunded` para confirmar (seção **PIX: devolver**).
+
+## Compatibilidade: o que pode mudar sem aviso
+
+A v1 não remove campos nem muda o significado dos que existem. Podem aparecer, sem aviso:
+
+- **campos novos** nas respostas e nos avisos: ignore os que você não conhece;
+- **valores novos** em `status`, `event`, `code`, `source` e `divergence`: trate o desconhecido como um caso genérico (por exemplo, “situação desconhecida: consulte a cobrança”), sem quebrar;
+- **códigos de erro novos**: decida pelo HTTP quando não conhecer o `code`.
+

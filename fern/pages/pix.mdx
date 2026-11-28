@@ -1,0 +1,78 @@
+---
+title: "PIX Cobrança"
+subtitle: "Imediato ou com vencimento, do QR Code à devolução"
+---
+
+O **PIX Cobrança** gera um QR Code (e o copia e cola) ligado à sua chave PIX. O pagador lê no app do banco dele e o dinheiro cai na sua conta em segundos, a qualquer hora.
+
+## Imediato ou com vencimento?
+
+| | PIX imediato | PIX com vencimento |
+|---|---|---|
+| Como pedir | Sem `dueDate` | Com `dueDate` |
+| Ideal para | Checkout, balcão, pedido online | Mensalidade, fatura, carnê |
+| Validade | `expiresIn` segundos (padrão 24 h, de 1 min a 1 ano) | Até o vencimento e, vencido (`overdue`), ainda aceita: no Sicoob, por mais 30 dias |
+| Multa, juros, desconto | Não | Sim (`terms`) |
+| Pagador | Opcional | Obrigatório (nome e CPF/CNPJ) |
+| `pix.type` | `immediate` | `due_date` |
+
+> Hoje o **BTG** só emite PIX imediato: com `dueDate`, a criação responde `422`.
+
+## Ciclo de vida
+
+```text
+processing ─▶ pending ─┬─▶ paid ─▶ refunded (devolução total)
+                       ├─▶ overdue ─▶ paid           (com vencimento)
+                       ├─▶ expired                   (imediato sem pagamento)
+                       ├─▶ canceling ─▶ canceled     (você cancelou)
+                       └─▶ marked_paid               (você deu baixa)
+processing ─▶ failed  (o banco recusou a emissão: veja failureReason)
+```
+
+## 201 ou 202?
+
+A criação espera o banco por até 5 segundos:
+
+- **`201`**: o banco respondeu. **Confira o `status`**: `pending` traz `pix.copyPaste` e `pix.qrCodeImage`; `failed` quer dizer que o banco recusou a emissão (veja `failureReason`), e não há QR Code.
+- **`202`**: o banco demorou. A cobrança fica `processing`. Quando ele emitir, chega o aviso `charge.issued`. O aviso **não traz o QR Code**: faça `GET /v1/pix/{id}`, ou repita a criação com a **mesma** `Idempotency-Key` e o mesmo corpo para receber o `201`.
+
+## Emitir
+
+As quatro formas de criar um PIX, do mais simples ao mais completo. Todas usam o mesmo endpoint, `POST /v1/pix`: o que muda é o corpo.
+
+## Acompanhar
+
+Como saber em que pé está uma cobrança. O caminho principal são os **avisos** (seção **Avisos (webhooks)**). A consulta é a rede de segurança: ela **pergunta ao banco na hora**, então um aviso perdido nunca esconde um pagamento.
+
+## Simular o pagamento (sandbox)
+
+No sandbox, você é o pagador. O **Simulador** paga a cobrança como um banco faria, e o aviso `charge.paid` sai igual ao de produção. Use nos seus testes automatizados para cobrir o fluxo inteiro.
+
+## Devolver
+
+Devolver um PIX recebido ao pagador, no todo ou em parte: produto em falta, pedido cancelado, pagamento em dobro.
+
+### Regras do Banco Central
+
+- Só PIX **pago pelo banco** (baixa manual não entra) e só até **90 dias** do pagamento.
+- A soma das devoluções **nunca passa** do valor pago.
+- Devolvida por inteiro, a cobrança vira `refunded`; em parte, continua `paid`, com a lista em `refunds`.
+
+### Como acompanhar
+
+A devolução nasce `requested`, passa por `processing` e termina `completed` (com `returnId`, o identificador no Banco Central) ou `failed` (veja `failureReason`). O resultado chega nos avisos `charge.refunded` ou `charge.refund_failed`.
+
+> Precisa do escopo `charges:refund` na chave.
+
+## Cancelar ou dar baixa
+
+Duas formas de encerrar uma cobrança que não vai ser paga pelo banco:
+
+| | Cancelar | Dar baixa |
+|---|---|---|
+| Quando | O cliente desistiu, o pedido mudou | Você recebeu por fora (dinheiro, transferência…) |
+| No banco | Pede que deixe de aceitar o pagamento | Pede que deixe de aceitar; o recebimento fica registrado na SinapsePay (`payments[]`, `source: manual`) |
+| Status final | `canceling` → `canceled` | `marked_paid` |
+| Resposta | `202` (o banco confirma depois: `charge.canceled`) | `200` |
+
+> Se o pagamento chegar antes do cancelamento valer, o pagamento vale: a cobrança fica `paid` e `cancelRefused` explica.

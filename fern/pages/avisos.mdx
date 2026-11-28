@@ -1,0 +1,97 @@
+---
+title: "Avisos ao seu sistema (webhooks)"
+subtitle: "Eventos assinados, entrega e verificação"
+---
+
+Nos eventos da tabela abaixo, a SinapsePay envia um `POST` assinado para a URL do seu sistema. É assim que você fica sabendo do pagamento **sem ficar consultando**.
+
+> Esta pasta não tem requisições: quem chama é a SinapsePay. Configure a URL no painel em **Contas → (a conta) → Avisos ao seu sistema** e guarde o segredo `whsec_…`, que aparece só ao configurar.
+
+## Eventos
+
+| `event` | Quando | O que fazer |
+|---|---|---|
+| `charge.issued` | O banco emitiu | `GET` na cobrança para pegar o QR Code ou a linha digitável (o aviso não traz) e mostrar ao cliente |
+| `charge.paid` | O pagamento entrou | Liberar o pedido |
+| `charge.expired` | PIX imediato passou da validade | Oferecer um novo PIX |
+| `charge.canceled` | O banco confirmou o cancelamento | Fechar a cobrança |
+| `charge.failed` | O banco recusou a emissão | Ver `failureReason` na consulta |
+| `charge.refunded` | Uma devolução terminou | Avisar o cliente |
+| `charge.refund_failed` | O banco recusou a devolução | Ver `failureReason` |
+| `webhook.test` | Botão **Enviar aviso de teste** do painel | Testar a sua assinatura |
+
+## O que **não** gera aviso
+
+| Situação | Como saber |
+|---|---|
+| Venceu sem pagamento (`overdue`) | Varra `GET /v1/{pix\|boletos}?status=overdue` uma vez por dia |
+| Baixa manual (`marked_paid`) ou cancelamento feitos **no painel** ou por outra chave | Nenhum aviso: varra `status=marked_paid`, `canceling` e `canceled` se outras pessoas operam o painel |
+| Baixa manual pela API | A resposta `200` já diz |
+| Pedido de cancelamento aceito (`canceling`) | A resposta `202`; o fim chega em `charge.canceled` |
+| Cancelamento recusado porque o pagamento chegou antes | Chega `charge.paid`, e a cobrança traz `cancelRefused` |
+| Pagamento depois da baixa ou do cancelamento | Chega `charge.paid`; `payments[].divergence` diz `paid_after_marked_paid` ou `paid_after_canceled` |
+
+## O que chega
+
+```http
+POST /seu/endpoint
+Content-Type: application/json
+X-SinapsePay-Event: charge.paid
+X-SinapsePay-Delivery: 27708324-70d6-469b-a3fc-73304e527493
+X-SinapsePay-Signature: t=1791251108,v1=87e8f770…
+```
+
+O corpo traz `id`, `event`, `createdAt` e um resumo de `charge` (id, `externalId`, status, valor, pagamentos e devoluções). Para o objeto completo, consulte a cobrança.
+
+## Confira a assinatura (obrigatório)
+
+1. Separe `t` e `v1` de `X-SinapsePay-Signature`.
+2. Calcule `HMAC-SHA256(whsec, t + "." + corpo)` em hexadecimal, com o **corpo cru**, exatamente como chegou.
+3. Compare com `v1` em tempo constante e recuse `t` com mais de 5 minutos de diferença.
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto'
+export function isValidWebhook(rawBody, header, secret) {
+  const { t, v1 } = Object.fromEntries(header.split(',').map((p) => p.split('=')))
+  if (Math.abs(Date.now() / 1000 - Number(t)) > 300) return false
+  const expected = createHmac('sha256', secret).update(`${t}.${rawBody}`).digest('hex')
+  return v1?.length === expected.length && timingSafeEqual(Buffer.from(v1), Buffer.from(expected))
+}
+```
+
+```python
+import hashlib, hmac, time
+
+def is_valid_webhook(raw_body: bytes, header: str, secret: str) -> bool:
+    parts = dict(p.split("=", 1) for p in header.split(","))
+    if abs(time.time() - int(parts["t"])) > 300:
+        return False
+    expected = hmac.new(secret.encode(), f'{parts["t"]}.'.encode() + raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, parts.get("v1", ""))
+```
+
+### Vetor de teste
+
+Confira a sua implementação sem túnel nem aviso real (desligue a checagem dos 5 minutos só neste teste):
+
+| | Valor |
+|---|---|
+| Segredo | `whsec_teste_SinapsePay_2026` |
+| `t` | `1764593921` |
+| Corpo (exato, sem quebra de linha) | `{"id":"0193a4f7-4f77-7ba8-9c9d-8f5e0a2b4c67","event":"charge.paid"}` |
+| `v1` esperado | `67e8f1fa959e5868954705ca988d747d69e7a6b4e7935fe0b46bfaedb110110f` |
+
+## Regras de entrega
+
+- Responda **2xx em até 10 s** e processe depois.
+- Sem 2xx, novas tentativas em 30 s, 2 min, 10 min, 30 min, 1 h, 3 h, 6 h e 12 h (cerca de 22 h).
+- O mesmo aviso pode chegar mais de uma vez: ignore repetidos por `X-SinapsePay-Delivery`.
+- A ordem não é garantida: decida pelo `status`, não pela sequência.
+- A URL precisa ser `https` e pública (IP interno é recusado). Redirecionamento (`301`, `302`) **não é seguido** e conta como falha: cadastre a URL final.
+
+## Tutorial: receber avisos na sua máquina
+
+1. Abra um túnel: `ngrok http 3000` ou `cloudflared tunnel --url http://localhost:3000`.
+2. Cadastre a URL `https://…/seu/endpoint` na conta do **Simulador** e guarde o `whsec_…`.
+3. Clique em **Enviar aviso de teste**: chega um `webhook.test` assinado.
+4. Rode a seção **PIX: simular o pagamento**: chega o `charge.paid` de verdade.
