@@ -53,10 +53,10 @@ Seu sistema ──(sk_test_ / sk_live_)──▶ SinapsePay ──(credencial do
 
 ## Autenticação
 
-Toda chamada leva a sua chave de API no cabeçalho `Authorization`, depois da palavra `Bearer` e de um espaço (nesta coleção, a variável `{{apiKey}}` já faz isso):
+Toda chamada leva a sua chave de API no cabeçalho `Authorization`, depois da palavra `Bearer` e de um espaço:
 
 ```http
-Authorization: Bearer {{apiKey}}
+Authorization: Bearer sk_test_sua_chave
 ```
 
 | Prefixo | Ambiente | Banco |
@@ -83,7 +83,7 @@ Todo `POST` que cria, cancela, baixa ou devolve exige `Idempotency-Key`. É um t
 - A conexão caiu no meio? **Repita com a mesma chave e o mesmo corpo**: volta o mesmo HTTP, com a cobrança **como está agora**, sem cobrança em dobro.
 - O corpo é comparado **byte a byte**. Guarde e reenvie exatamente o mesmo texto: o mesmo JSON com outra ordem de campos ou outros espaços conta como outro pedido e dá `422` em `Idempotency-Key`.
 - Se o pedido deu erro (um `409`, um `422` de validação), a chave fica livre: corrija e tente de novo com ela.
-- Boa prática: use o id da operação no seu sistema (`pedido-1042`, `devolucao-1042-1`). Nesta coleção, `{{$guid}}` gera uma nova a cada envio.
+- Boa prática: use o id da operação no seu sistema (`pedido-1042`, `devolucao-1042-1`).
 
 ## Erros
 

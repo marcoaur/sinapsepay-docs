@@ -23,15 +23,18 @@
   "tags": [
     {
       "name": "PIX",
-      "description": "PIX Cobrança, imediato ou com vencimento: `/v1/pix`"
+      "description": "PIX Cobrança, imediato ou com vencimento: `/v1/pix`",
+      "x-displayName": "PIX Cobrança"
     },
     {
       "name": "Boletos",
-      "description": "Boleto registrado: `/v1/boletos`"
+      "description": "Boleto registrado: `/v1/boletos`",
+      "x-displayName": "Boleto"
     },
     {
       "name": "Webhooks",
-      "description": "Avisos que a SinapsePay envia ao seu sistema"
+      "description": "Avisos que a SinapsePay envia ao seu sistema",
+      "x-displayName": "Avisos (webhooks)"
     }
   ],
   "paths": {
@@ -42,7 +45,7 @@
         ],
         "operationId": "pixCreateCharge",
         "summary": "Criar um PIX",
-        "description": "### PIX imediato\n\n**Para que serve:** cobrar agora. Gera o QR Code de um valor para pagar em seguida: checkout, balcão, link de pagamento.\n\n**Por que existe:** é o PIX mais simples e o mais usado. Com `amount`, o QR Code já sai. O `externalId` liga a cobrança ao seu pedido e impede cobrança em dobro.\n\n**Como funciona:**\n1. Você envia o valor (e, se quiser, descrição, seu identificador, pagador e validade).\n2. A SinapsePay registra no banco e espera até 5 s.\n3. Volta `201` com `status: pending`, `pix.copyPaste` (o código que o cliente cola no app) e `pix.qrCodeImage` (o QR Code em PNG, pronto para `<img src=\"…\">`). Se o banco recusar, também vem `201`, mas com `status: failed` e `failureReason`. Se o banco demorar, vem `202` (veja a seção **PIX Cobrança**).\n\n**Tutorial:**\n2. Na resposta, `pix.copyPaste` é o texto para o botão “copiar código PIX” e `pix.qrCodeImage` é a imagem: use o valor inteiro (começa com `data:image/png;base64,`) direto no `src` de um `<img>`.\n3. Siga para a seção **PIX: simular o pagamento**, que paga esta cobrança pelo Simulador.\n\n> **Atenção:** `expiresIn` vale de 60 a 31536000 segundos. Depois dele, a cobrança vira `expired` e o banco não aceita mais o pagamento.\n\n### PIX com vencimento\n\n**Para que serve:** cobrar com data. Uma mensalidade ou fatura que pode ser paga até o vencimento, com desconto antecipado e multa e juros depois.\n\n**Por que existe:** o PIX com vencimento (cobv, no padrão do Banco Central) é o substituto moderno do boleto. As condições ficam **dentro** do QR Code, e o app do pagador calcula o valor do dia sozinho.\n\n**Como funciona:**\n- `dueDate` transforma o PIX em PIX com vencimento e exige o `payer` (nome e CPF/CNPJ).\n- `terms.discountAmount` (ou `discountPercent`) vale até `discountDaysBefore` dias antes do vencimento.\n- Depois do vencimento entram `finePercent` (uma vez) e `monthlyInterestPercent` (juros ao mês).\n- A cobrança passa a `overdue` no dia seguinte ao vencimento e continua aceitando o pagamento.\n- Quem calcula o valor do dia (desconto, multa, juros) é o banco, no momento do pagamento: `payments[]` traz o que foi cobrado de cada um.\n\n> **Atenção:** desconto em percentual **ou** em valor, nunca os dois. O vencimento menos `discountDaysBefore` não pode cair antes de hoje.\n\n### Pelo modelo\n\n**Para que serve:** criar cobranças repetitivas mandando quase nada. O modelo dá valor, descrição, vencimento (em dias após emitir), multa e juros; a requisição traz só o pagador.\n\n**Por que existe:** quem cobra o mesmo plano de centenas de clientes não deve repetir as condições em cada chamada. Mudar o modelo muda as próximas cobranças, nunca as já emitidas.\n\n**De onde vem cada valor:**\n\n| Campo | 1º | 2º | 3º |\n|---|---|---|---|\n| Modelo | `templateId` da requisição | o modelo da chave para o tipo | o modelo padrão do tipo |\n| Valor | `amount` | o valor do modelo | `422` |\n| Descrição | `description` | a do modelo | nenhuma |\n| Vencimento | `dueDate` | hoje + os dias do modelo | PIX imediato |\n\n> `\"templateId\": \"none\"` ignora qualquer modelo, inclusive o da chave e o padrão.\n\n### Restritiva\n\n**Para que serve:** marcar a cobrança como **restritiva**: vencida há mais que a tolerância sem pagamento, ela conta como inadimplência do pagante.\n\n**Por que existe:** para quem precisa tratar de forma diferente quem atrasa. A cobrança guarda a regra: com `restrictive: true` e `restrictiveGraceDays: 10`, vencida há mais de 10 dias, conta como inadimplência.\n\n**O que a API mostra:** a resposta traz `restrictive` e `restrictiveGraceDays`. A situação do pagante não é exposta pela API: para agir, varra as cobranças `overdue` e compare o vencimento com a tolerância.\n\n> **Atenção:** só existe com vencimento. `restrictive: true` sem `dueDate` responde `422`.\n\n---\n\nEscopo `charges:create`. Cria um PIX Cobrança na integração da chave (ou na padrão do tipo no ambiente). Mande só o que o modelo não fornece; o que vier na requisição vale mais que o modelo.\n\n- **`201`**: resposta final do banco em até 5 s. **Confira `status`**: `pending` traz `pix.copyPaste` e `pix.qrCodeImage`; `failed` traz `failureReason`, sem QR Code.\n- **`202`**: `processing`. Quando o banco emitir, chega o aviso `charge.issued` (sem o QR Code: faça `GET /v1/pix/{id}`). Repetir o pedido devolve o estado atual: `202` se ainda emitindo, `201` com o `status` final.\n- **`422`**: todos os campos a corrigir de uma vez, em `errors`.\n\nDe onde vem cada valor: `templateId` da requisição → modelo da chave para o tipo → modelo padrão do tipo. No sandbox, até 100 cobranças por dia por organização (`429` depois).",
+        "description": "### PIX imediato\n\n**Para que serve:** cobrar agora. Gera o QR Code de um valor para pagar em seguida: checkout, balcão, link de pagamento.\n\n**Por que existe:** é o PIX mais simples e o mais usado. Com `amount`, o QR Code já sai. O `externalId` liga a cobrança ao seu pedido e impede cobrança em dobro.\n\n**Como funciona:**\n1. Você envia o valor (e, se quiser, descrição, seu identificador, pagador e validade).\n2. A SinapsePay registra no banco e espera até 5 s.\n3. Volta `201` com `status: pending`, `pix.copyPaste` (o código que o cliente cola no app) e `pix.qrCodeImage` (o QR Code em PNG, pronto para `<img src=\"…\">`). Se o banco recusar, também vem `201`, mas com `status: failed` e `failureReason`. Se o banco demorar, vem `202` (veja a seção **PIX Cobrança**).\n\n**Tutorial:**\n\n1. Na resposta, `pix.copyPaste` é o texto para o botão “copiar código PIX” e `pix.qrCodeImage` é a imagem: use o valor inteiro (começa com `data:image/png;base64,`) direto no `src` de um `<img>`.\n2. Siga para a seção **PIX: simular o pagamento**, que paga esta cobrança pelo Simulador.\n\n> **Atenção:** `expiresIn` vale de 60 a 31536000 segundos. Depois dele, a cobrança vira `expired` e o banco não aceita mais o pagamento.\n\n### PIX com vencimento\n\n**Para que serve:** cobrar com data. Uma mensalidade ou fatura que pode ser paga até o vencimento, com desconto antecipado e multa e juros depois.\n\n**Por que existe:** o PIX com vencimento (cobv, no padrão do Banco Central) é o substituto moderno do boleto. As condições ficam **dentro** do QR Code, e o app do pagador calcula o valor do dia sozinho.\n\n**Como funciona:**\n- `dueDate` transforma o PIX em PIX com vencimento e exige o `payer` (nome e CPF/CNPJ).\n- `terms.discountAmount` (ou `discountPercent`) vale até `discountDaysBefore` dias antes do vencimento.\n- Depois do vencimento entram `finePercent` (uma vez) e `monthlyInterestPercent` (juros ao mês).\n- A cobrança passa a `overdue` no dia seguinte ao vencimento e continua aceitando o pagamento.\n- Quem calcula o valor do dia (desconto, multa, juros) é o banco, no momento do pagamento: `payments[]` traz o que foi cobrado de cada um.\n\n> **Atenção:** desconto em percentual **ou** em valor, nunca os dois. O vencimento menos `discountDaysBefore` não pode cair antes de hoje.\n\n### Pelo modelo\n\n**Para que serve:** criar cobranças repetitivas mandando quase nada. O modelo dá valor, descrição, vencimento (em dias após emitir), multa e juros; a requisição traz só o pagador.\n\n**Por que existe:** quem cobra o mesmo plano de centenas de clientes não deve repetir as condições em cada chamada. Mudar o modelo muda as próximas cobranças, nunca as já emitidas.\n\n**De onde vem cada valor:**\n\n| Campo | 1º | 2º | 3º |\n|---|---|---|---|\n| Modelo | `templateId` da requisição | o modelo da chave para o tipo | o modelo padrão do tipo |\n| Valor | `amount` | o valor do modelo | `422` |\n| Descrição | `description` | a do modelo | nenhuma |\n| Vencimento | `dueDate` | hoje + os dias do modelo | PIX imediato |\n\n> `\"templateId\": \"none\"` ignora qualquer modelo, inclusive o da chave e o padrão.\n\n### Restritiva\n\n**Para que serve:** marcar a cobrança como **restritiva**: vencida há mais que a tolerância sem pagamento, ela conta como inadimplência do pagante.\n\n**Por que existe:** para quem precisa tratar de forma diferente quem atrasa. A cobrança guarda a regra: com `restrictive: true` e `restrictiveGraceDays: 10`, vencida há mais de 10 dias, conta como inadimplência.\n\n**O que a API mostra:** a resposta traz `restrictive` e `restrictiveGraceDays`. A situação do pagante não é exposta pela API: para agir, varra as cobranças `overdue` e compare o vencimento com a tolerância.\n\n> **Atenção:** só existe com vencimento. `restrictive: true` sem `dueDate` responde `422`.\n\n### Contrato\n\nEscopo `charges:create`. Cria um PIX Cobrança na integração da chave (ou na padrão do tipo no ambiente). Mande só o que o modelo não fornece; o que vier na requisição vale mais que o modelo.\n\n- **`201`**: resposta final do banco em até 5 s. **Confira `status`**: `pending` traz `pix.copyPaste` e `pix.qrCodeImage`; `failed` traz `failureReason`, sem QR Code.\n- **`202`**: `processing`. Quando o banco emitir, chega o aviso `charge.issued` (sem o QR Code: faça `GET /v1/pix/{id}`). Repetir o pedido devolve o estado atual: `202` se ainda emitindo, `201` com o `status` final.\n- **`422`**: todos os campos a corrigir de uma vez, em `errors`.\n\nDe onde vem cada valor: `templateId` da requisição → modelo da chave para o tipo → modelo padrão do tipo. No sandbox, até 100 cobranças por dia por organização (`429` depois).",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -97,6 +100,24 @@
                       "document": "529.982.247-25"
                     }
                   }
+                },
+                "201-failed": {
+                  "summary": "O banco recusou a emissão (status failed)",
+                  "description": "Sem `dueDate`: PIX imediato, válido por 24 h (`expiresIn` padrão). Pagador opcional.",
+                  "value": {
+                    "amount": 8990,
+                    "description": "Pedido 1042",
+                    "externalId": "pedido-1042"
+                  }
+                },
+                "202-processing": {
+                  "summary": "Banco ainda emitindo",
+                  "description": "Sem `dueDate`: PIX imediato, válido por 24 h (`expiresIn` padrão). Pagador opcional.",
+                  "value": {
+                    "amount": 8990,
+                    "description": "Pedido 1042",
+                    "externalId": "pedido-1042"
+                  }
                 }
               }
             }
@@ -112,7 +133,7 @@
                 },
                 "examples": {
                   "immediate": {
-                    "summary": "PIX imediato emitido",
+                    "summary": "PIX imediato (o mínimo)",
                     "value": {
                       "terms": {},
                       "payments": [],
@@ -136,7 +157,7 @@
                     }
                   },
                   "dueDate": {
-                    "summary": "PIX com vencimento emitido",
+                    "summary": "PIX com vencimento, multa, juros, desconto e restritiva",
                     "value": {
                       "terms": {
                         "finePercent": "2.00",
@@ -170,7 +191,7 @@
                     }
                   },
                   "template": {
-                    "summary": "Emitido pelo modelo",
+                    "summary": "Só o que o modelo não tem",
                     "value": {
                       "terms": {
                         "finePercent": "2.00",
@@ -525,7 +546,7 @@
         ],
         "operationId": "pixListCharges",
         "summary": "Listar PIX",
-        "description": "**Para que serve:** conciliar e montar telas: todas as cobranças do tipo, da mais nova para a mais antiga, com filtros.\n\n**Por que existe:** para conferir em lote o que o banco registrou contra o que o seu sistema espera, e para achar uma cobrança pelo **seu** identificador (`?externalId=`).\n\n**Como funciona:**\n- Filtros combinados (E): `status`, `externalId`, `createdFrom` e `createdTo` (ISO 8601 com fuso, pela **data de criação**), `limit` (1 a 100).\n- Na URL, o `+` do fuso vira espaço: escreva `%2B` (`…T00:00:00%2B01:00`) ou use `Z` ou `-03:00`.\n- **Paginação por cursor:** enquanto `hasMore` for `true`, chame de novo com `startingAfter` igual ao `id` do último item.\n\n**Tutorial (paginar tudo):**\n```js\n// get(): a sua função que chama a API com o Authorization\nconst all = []\nlet after = null\nlet page\ndo {\n  page = await get(`/v1/pix?limit=100${after ? `&startingAfter=${after}` : ''}`)\n  all.push(...page.data)\n  after = page.data.at(-1)?.id\n} while (page.hasMore)\n```\n\n---\n\nEscopo `charges:read`. Cobranças do tipo do caminho e do ambiente da chave, da mais nova para a mais antiga. Para a próxima página, repita com `startingAfter` = o `id` do último item, enquanto `hasMore` for `true`. Filtros se combinam (E).",
+        "description": "**Para que serve:** conciliar e montar telas: todas as cobranças do tipo, da mais nova para a mais antiga, com filtros.\n\n**Por que existe:** para conferir em lote o que o banco registrou contra o que o seu sistema espera, e para achar uma cobrança pelo **seu** identificador (`?externalId=`).\n\n**Como funciona:**\n- Filtros combinados (E): `status`, `externalId`, `createdFrom` e `createdTo` (ISO 8601 com fuso, pela **data de criação**), `limit` (1 a 100).\n- Na URL, o `+` do fuso vira espaço: escreva `%2B` (`…T00:00:00%2B01:00`) ou use `Z` ou `-03:00`.\n- **Paginação por cursor:** enquanto `hasMore` for `true`, chame de novo com `startingAfter` igual ao `id` do último item.\n\n**Tutorial (paginar tudo):**\n```js\n// get(): a sua função que chama a API com o Authorization\nconst all = []\nlet after = null\nlet page\ndo {\n  page = await get(`/v1/pix?limit=100${after ? `&startingAfter=${after}` : ''}`)\n  all.push(...page.data)\n  after = page.data.at(-1)?.id\n} while (page.hasMore)\n```\n\n### Contrato\n\nEscopo `charges:read`. Cobranças do tipo do caminho e do ambiente da chave, da mais nova para a mais antiga. Para a próxima página, repita com `startingAfter` = o `id` do último item, enquanto `hasMore` for `true`. Filtros se combinam (E).",
         "parameters": [
           {
             "name": "status",
@@ -839,7 +860,7 @@
         ],
         "operationId": "pixGetCharge",
         "summary": "Consultar um PIX",
-        "description": "**Para que serve:** ver a cobrança como está agora: status, QR Code, pagamentos e devoluções.\n\n**Por que existe:** avisos podem atrasar ou se perder (o seu servidor fora do ar, uma rede instável). A consulta é a fonte da verdade sob demanda, por exemplo quando o cliente diz “já paguei”.\n\n**Como funciona:** se a cobrança está `pending`, `overdue` ou expirou há menos de um dia, a SinapsePay **consulta o banco** antes de responder (no máximo uma vez a cada 5 s por cobrança). Se o pagamento entrou e o aviso do banco se perdeu, ele aparece aqui.\n\n> **Dica:** `{id}` é o id da SinapsePay. Para achar pelo **seu** identificador, use a lista com `?externalId=`.\n\n> **Tempo de resposta:** quando a consulta pergunta ao banco, a resposta pode levar cerca de 3 s. Use timeout de 5 s ou mais e não consulte em laço: para esperar o pagamento, use o aviso `charge.paid`.\n\n---\n\nEscopo `charges:read`. `{id}` é o id da SinapsePay (para o seu identificador, use a lista com `externalId`). Se está `pending`, `overdue` ou expirou há menos de um dia, pergunta ao banco na hora (no máximo uma vez a cada 5 s por cobrança) e responde já atualizada: um aviso perdido não esconde o pagamento. A resposta pode levar cerca de 3 s nesse caso: use timeout de 5 s ou mais e não consulte em laço.",
+        "description": "**Para que serve:** ver a cobrança como está agora: status, QR Code, pagamentos e devoluções.\n\n**Por que existe:** avisos podem atrasar ou se perder (o seu servidor fora do ar, uma rede instável). A consulta é a fonte da verdade sob demanda, por exemplo quando o cliente diz “já paguei”.\n\n**Como funciona:** se a cobrança está `pending`, `overdue` ou expirou há menos de um dia, a SinapsePay **consulta o banco** antes de responder (no máximo uma vez a cada 5 s por cobrança). Se o pagamento entrou e o aviso do banco se perdeu, ele aparece aqui.\n\n> **Dica:** `{id}` é o id da SinapsePay. Para achar pelo **seu** identificador, use a lista com `?externalId=`.\n\n> **Tempo de resposta:** quando a consulta pergunta ao banco, a resposta pode levar cerca de 3 s. Use timeout de 5 s ou mais e não consulte em laço: para esperar o pagamento, use o aviso `charge.paid`.\n\n### Contrato\n\nEscopo `charges:read`. `{id}` é o id da SinapsePay (para o seu identificador, use a lista com `externalId`). Se está `pending`, `overdue` ou expirou há menos de um dia, pergunta ao banco na hora (no máximo uma vez a cada 5 s por cobrança) e responde já atualizada: um aviso perdido não esconde o pagamento. A resposta pode levar cerca de 3 s nesse caso: use timeout de 5 s ou mais e não consulte em laço.",
         "responses": {
           "200": {
             "description": "A cobrança como está agora",
@@ -1151,7 +1172,7 @@
         ],
         "operationId": "pixCancelCharge",
         "summary": "Cancelar no banco",
-        "description": "**Para que serve:** tirar a cobrança de circulação no banco. O QR Code para de aceitar pagamento.\n\n**Por que existe:** uma cobrança esquecida em aberto pode ser paga semanas depois, quando o pedido já não existe. Cancelar fecha essa porta no banco.\n\n**Como funciona:** só `pending` ou `overdue`. Responde `202` com `canceling`. Quando o banco confirma, a cobrança vira `canceled` e chega o aviso `charge.canceled`. O `reason` (opcional, até 200 caracteres) fica em `cancelReason`.\n\n---\n\nEscopo `charges:cancel`. Só `pending` ou `overdue`. O banco deixa de aceitar o pagamento: `202` com `canceling`; o aviso `charge.canceled` confirma (`canceled`). Se o pagamento chegar antes, ele vale, a cobrança fica `paid` e `cancelRefused` diz o motivo. Corpo opcional.",
+        "description": "**Para que serve:** tirar a cobrança de circulação no banco. O QR Code para de aceitar pagamento.\n\n**Por que existe:** uma cobrança esquecida em aberto pode ser paga semanas depois, quando o pedido já não existe. Cancelar fecha essa porta no banco.\n\n**Como funciona:** só `pending` ou `overdue`. Responde `202` com `canceling`. Quando o banco confirma, a cobrança vira `canceled` e chega o aviso `charge.canceled`. O `reason` (opcional, até 200 caracteres) fica em `cancelReason`.\n\n### Contrato\n\nEscopo `charges:cancel`. Só `pending` ou `overdue`. O banco deixa de aceitar o pagamento: `202` com `canceling`; o aviso `charge.canceled` confirma (`canceled`). Se o pagamento chegar antes, ele vale, a cobrança fica `paid` e `cancelRefused` diz o motivo. Corpo opcional.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -1195,7 +1216,7 @@
                 },
                 "examples": {
                   "reason": {
-                    "summary": "Cancelando, com motivo",
+                    "summary": "Com motivo",
                     "value": {
                       "terms": {},
                       "payments": [],
@@ -1220,7 +1241,7 @@
                     }
                   },
                   "empty": {
-                    "summary": "Cancelando, sem motivo",
+                    "summary": "Sem motivo (corpo vazio ou `{}`)",
                     "value": {
                       "terms": {},
                       "payments": [],
@@ -1244,7 +1265,7 @@
                     }
                   },
                   "long": {
-                    "summary": "Cancelando (motivo longo)",
+                    "summary": "Motivo longo (até 200)",
                     "value": {
                       "terms": {},
                       "payments": [],
@@ -1461,7 +1482,7 @@
         ],
         "operationId": "pixMarkChargePaid",
         "summary": "Dar baixa (recebido fora do banco)",
-        "description": "**Para que serve:** registrar um pagamento recebido **fora** do banco, para a cobrança não ficar em aberto para sempre.\n\n**Por que existe:** o cliente às vezes paga em dinheiro, por transferência ou por outro PIX. Sem a baixa, a cobrança continuaria pagável no banco e o seu relatório mostraria uma dívida que não existe.\n\n**Como funciona:** informe quanto (`paidAmount`), quando (`paidOn`, hoje ou antes) e como (`method`: `cash`, `pix`, `transfer`, `check` ou `other`). A cobrança vira `marked_paid` e a SinapsePay pede ao banco que deixe de aceitá-la. Valor diferente do esperado entra com `divergence` (`overpaid`, `underpaid`).\n\n---\n\nEscopo `charges:mark_paid`. Só `pending` ou `overdue`. Registra um pagamento recebido por fora (`source: manual`): a cobrança fica `marked_paid` e a SinapsePay pede ao banco que deixe de aceitá-la. Valor diferente do esperado entra com `divergence` (`overpaid`, `underpaid`). Se o banco ainda receber depois, o pagamento entra com `paid_after_marked_paid`.",
+        "description": "**Para que serve:** registrar um pagamento recebido **fora** do banco, para a cobrança não ficar em aberto para sempre.\n\n**Por que existe:** o cliente às vezes paga em dinheiro, por transferência ou por outro PIX. Sem a baixa, a cobrança continuaria pagável no banco e o seu relatório mostraria uma dívida que não existe.\n\n**Como funciona:** informe quanto (`paidAmount`), quando (`paidOn`, hoje ou antes) e como (`method`: `cash`, `pix`, `transfer`, `check` ou `other`). A cobrança vira `marked_paid` e a SinapsePay pede ao banco que deixe de aceitá-la. Valor diferente do esperado entra com `divergence` (`overpaid`, `underpaid`).\n\n### Contrato\n\nEscopo `charges:mark_paid`. Só `pending` ou `overdue`. Registra um pagamento recebido por fora (`source: manual`): a cobrança fica `marked_paid` e a SinapsePay pede ao banco que deixe de aceitá-la. Valor diferente do esperado entra com `divergence` (`overpaid`, `underpaid`). Se o banco ainda receber depois, o pagamento entra com `paid_after_marked_paid`.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -1515,7 +1536,7 @@
                 },
                 "examples": {
                   "cash": {
-                    "summary": "Baixa em dinheiro",
+                    "summary": "Dinheiro, valor cheio",
                     "value": {
                       "terms": {},
                       "payments": [
@@ -1556,7 +1577,7 @@
                     }
                   },
                   "transfer": {
-                    "summary": "Baixa por transferência",
+                    "summary": "Transferência com observação",
                     "value": {
                       "terms": {},
                       "payments": [
@@ -1597,7 +1618,7 @@
                     }
                   },
                   "underpaid": {
-                    "summary": "Baixa com valor a menos",
+                    "summary": "Recebido a menos (acordo)",
                     "value": {
                       "terms": {},
                       "payments": [
@@ -1853,7 +1874,7 @@
         ],
         "operationId": "pixRefundCharge",
         "summary": "Devolver PIX recebido",
-        "description": "### Devolução parcial\n\n**Para que serve:** devolver parte do valor (um item que faltou, um desconto dado depois).\n\n**Como funciona:** `amount` em centavos, até o que resta do pagamento. Se a cobrança tem mais de um pagamento (paga em dobro), diga qual em `endToEndId`.\n\n### Devolução do que resta\n\n**Para que serve:** devolver tudo o que ainda resta. Sem `amount`, a SinapsePay calcula o restante sozinha. Corpo vazio também vale.\n\n---\n\nEscopo `charges:refund`. Só PIX `paid` pago pelo banco (baixa manual não entra), até 90 dias do pagamento (regra do Banco Central). Total ou parcial; a soma nunca passa do valor pago. `202` com a devolução em `refunds` como `requested`; os avisos `charge.refunded` ou `charge.refund_failed` dizem como terminou. Devolvida por inteiro, a cobrança vira `refunded`; em parte, continua `paid`. Cada devolução vai ao banco uma única vez, mesmo repetindo a chamada.",
+        "description": "### Devolução parcial\n\n**Para que serve:** devolver parte do valor (um item que faltou, um desconto dado depois).\n\n**Como funciona:** `amount` em centavos, até o que resta do pagamento. Se a cobrança tem mais de um pagamento (paga em dobro), diga qual em `endToEndId`.\n\n### Devolução do que resta\n\n**Para que serve:** devolver tudo o que ainda resta. Sem `amount`, a SinapsePay calcula o restante sozinha. Corpo vazio também vale.\n\n### Contrato\n\nEscopo `charges:refund`. Só PIX `paid` pago pelo banco (baixa manual não entra), até 90 dias do pagamento (regra do Banco Central). Total ou parcial; a soma nunca passa do valor pago. `202` com a devolução em `refunds` como `requested`; os avisos `charge.refunded` ou `charge.refund_failed` dizem como terminou. Devolvida por inteiro, a cobrança vira `refunded`; em parte, continua `paid`. Cada devolução vai ao banco uma única vez, mesmo repetindo a chamada.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -1902,7 +1923,7 @@
                 },
                 "examples": {
                   "partial": {
-                    "summary": "Devolução parcial pedida",
+                    "summary": "Parcial, com motivo",
                     "value": {
                       "terms": {},
                       "payments": [
@@ -1953,7 +1974,7 @@
                     }
                   },
                   "full": {
-                    "summary": "Devolução total pedida",
+                    "summary": "Total (o que resta)",
                     "value": {
                       "terms": {},
                       "payments": [
@@ -2004,7 +2025,7 @@
                     }
                   },
                   "byPayment": {
-                    "summary": "Devolução do pagamento repetido",
+                    "summary": "De um pagamento escolhido (cobrança paga duas vezes)",
                     "value": {
                       "terms": {},
                       "payments": [
@@ -2283,7 +2304,7 @@
         ],
         "operationId": "pixSimulateChargePayment",
         "summary": "Simular o pagamento (sandbox)",
-        "description": "**Para que serve:** pagar uma cobrança de teste pelo código, sem app de banco.\n\n**Por que existe:** para o seu teste automatizado percorrer o fluxo inteiro (criar, pagar, receber o `charge.paid`, liberar o pedido) do mesmo jeito que vai acontecer em produção.\n\n**Como funciona:** responde `202` na hora com a cobrança ainda `pending`. O Simulador paga em seguida e a cobrança vira `paid`, com o pagamento em `payments`. Sem corpo e sem `Idempotency-Key`: repetir não paga duas vezes.\n\n> **Só no sandbox:** exige `sk_test_` e cobrança do Simulador `pending`, `overdue` ou `canceling`. Em cobrança de banco real: `409 NOT_SIMULATOR`.\n\n---\n\nSó `sk_test_`, em cobrança do **Simulador** `pending`, `overdue` ou `canceling` (escopo `charges:create`). `202` com a cobrança como está; o Simulador paga em seguida, como um banco, e o aviso `charge.paid` sai como em produção (consulte depois: `paid`). Sem corpo e sem `Idempotency-Key`: repetir só pede de novo ao Simulador, que paga uma vez.",
+        "description": "**Para que serve:** pagar uma cobrança de teste pelo código, sem app de banco.\n\n**Por que existe:** para o seu teste automatizado percorrer o fluxo inteiro (criar, pagar, receber o `charge.paid`, liberar o pedido) do mesmo jeito que vai acontecer em produção.\n\n**Como funciona:** responde `202` na hora com a cobrança ainda `pending`. O Simulador paga em seguida e a cobrança vira `paid`, com o pagamento em `payments`. Sem corpo e sem `Idempotency-Key`: repetir não paga duas vezes.\n\n> **Só no sandbox:** exige `sk_test_` e cobrança do Simulador `pending`, `overdue` ou `canceling`. Em cobrança de banco real: `409 NOT_SIMULATOR`.\n\n### Contrato\n\nSó `sk_test_`, em cobrança do **Simulador** `pending`, `overdue` ou `canceling` (escopo `charges:create`). `202` com a cobrança como está; o Simulador paga em seguida, como um banco, e o aviso `charge.paid` sai como em produção (consulte depois: `paid`). Sem corpo e sem `Idempotency-Key`: repetir só pede de novo ao Simulador, que paga uma vez.",
         "responses": {
           "202": {
             "description": "Pedido ao Simulador",
@@ -2505,7 +2526,7 @@
         ],
         "operationId": "boletoCreateCharge",
         "summary": "Criar um boleto",
-        "description": "**Para que serve:** emitir um boleto registrado no banco.\n\n**Por que existe:** muita gente ainda paga por boleto, sobretudo empresas e quem paga em lotérica. O registro no banco garante que o pagamento é identificado e informado.\n\n**Como funciona:**\n1. Envie valor, vencimento e o pagador **com endereço** (CEP, logradouro, número, bairro, cidade e UF).\n2. A resposta é `202` com `processing`.\n3. Em segundos, o banco registra e chega o aviso `charge.issued`. Faça `GET /v1/boletos/{id}` para pegar `boleto.digitableLine` e `boleto.barcode` (o aviso não traz esses campos).\n\n> **Atenção:** o CEP vai com 8 dígitos (com ou sem hífen) e a UF com 2 letras. Endereço incompleto: `422` com cada campo que falta.\n\n---\n\nEscopo `charges:create`. Cria um boleto na integração da chave (ou na padrão do tipo no ambiente). Mande só o que o modelo não fornece; o que vier na requisição vale mais que o modelo.\n\n- **`202`** sempre: `processing`. Quando o banco registrar, chega o aviso `charge.issued`; a linha digitável vem na consulta (`GET /v1/boletos/{id}`), não no aviso.\n- **`422`**: todos os campos a corrigir de uma vez, em `errors`.\n\nDe onde vem cada valor: `templateId` da requisição → modelo da chave para o tipo → modelo padrão do tipo. No sandbox, até 100 cobranças por dia por organização (`429` depois).",
+        "description": "**Para que serve:** emitir um boleto registrado no banco.\n\n**Por que existe:** muita gente ainda paga por boleto, sobretudo empresas e quem paga em lotérica. O registro no banco garante que o pagamento é identificado e informado.\n\n**Como funciona:**\n1. Envie valor, vencimento e o pagador **com endereço** (CEP, logradouro, número, bairro, cidade e UF).\n2. A resposta é `202` com `processing`.\n3. Em segundos, o banco registra e chega o aviso `charge.issued`. Faça `GET /v1/boletos/{id}` para pegar `boleto.digitableLine` e `boleto.barcode` (o aviso não traz esses campos).\n\n> **Atenção:** o CEP vai com 8 dígitos (com ou sem hífen) e a UF com 2 letras. Endereço incompleto: `422` com cada campo que falta.\n\n### Contrato\n\nEscopo `charges:create`. Cria um boleto na integração da chave (ou na padrão do tipo no ambiente). Mande só o que o modelo não fornece; o que vier na requisição vale mais que o modelo.\n\n- **`202`** sempre: `processing`. Quando o banco registrar, chega o aviso `charge.issued`; a linha digitável vem na consulta (`GET /v1/boletos/{id}`), não no aviso.\n- **`422`**: todos os campos a corrigir de uma vez, em `errors`.\n\nDe onde vem cada valor: `templateId` da requisição → modelo da chave para o tipo → modelo padrão do tipo. No sandbox, até 100 cobranças por dia por organização (`429` depois).",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -2606,7 +2627,7 @@
                 },
                 "examples": {
                   "minimal": {
-                    "summary": "Boleto aceito",
+                    "summary": "Boleto sem modelo (o mínimo)",
                     "value": {
                       "terms": {},
                       "payments": [],
@@ -2635,7 +2656,7 @@
                     }
                   },
                   "full": {
-                    "summary": "Boleto com condições aceito",
+                    "summary": "Boleto com multa, juros e mensagens",
                     "value": {
                       "terms": {
                         "finePercent": "2.00",
@@ -2673,7 +2694,7 @@
                     }
                   },
                   "template": {
-                    "summary": "Boleto pelo modelo aceito",
+                    "summary": "Com modelo e restritiva",
                     "value": {
                       "terms": {
                         "finePercent": "2.00",
@@ -2954,7 +2975,7 @@
         ],
         "operationId": "boletoListCharges",
         "summary": "Listar boletos",
-        "description": "**Para que serve:** conciliar boletos por status, período ou pelo seu identificador, com paginação por cursor (`startingAfter` + `hasMore`).\n\n---\n\nEscopo `charges:read`. Cobranças do tipo do caminho e do ambiente da chave, da mais nova para a mais antiga. Para a próxima página, repita com `startingAfter` = o `id` do último item, enquanto `hasMore` for `true`. Filtros se combinam (E).",
+        "description": "**Para que serve:** conciliar boletos por status, período ou pelo seu identificador, com paginação por cursor (`startingAfter` + `hasMore`).\n\n### Contrato\n\nEscopo `charges:read`. Cobranças do tipo do caminho e do ambiente da chave, da mais nova para a mais antiga. Para a próxima página, repita com `startingAfter` = o `id` do último item, enquanto `hasMore` for `true`. Filtros se combinam (E).",
         "parameters": [
           {
             "name": "status",
@@ -3312,7 +3333,7 @@
         ],
         "operationId": "boletoGetCharge",
         "summary": "Consultar um boleto",
-        "description": "**Para que serve:** ver o boleto: a linha digitável (quando registrado), o status e os pagamentos.\n\n**Como funciona:** igual ao PIX. Em aberto, a consulta pergunta ao banco antes de responder (no máximo uma vez a cada 5 s por boleto).\n\n> **Dica:** logo depois de criar, o boleto ainda pode estar `processing`. Espere o `charge.issued` ou consulte de novo em alguns segundos.\n\n---\n\nEscopo `charges:read`. `{id}` é o id da SinapsePay (para o seu identificador, use a lista com `externalId`). Se está `pending`, `overdue` ou expirou há menos de um dia, pergunta ao banco na hora (no máximo uma vez a cada 5 s por cobrança) e responde já atualizada: um aviso perdido não esconde o pagamento. A resposta pode levar cerca de 3 s nesse caso: use timeout de 5 s ou mais e não consulte em laço.",
+        "description": "**Para que serve:** ver o boleto: a linha digitável (quando registrado), o status e os pagamentos.\n\n**Como funciona:** igual ao PIX. Em aberto, a consulta pergunta ao banco antes de responder (no máximo uma vez a cada 5 s por boleto).\n\n> **Dica:** logo depois de criar, o boleto ainda pode estar `processing`. Espere o `charge.issued` ou consulte de novo em alguns segundos.\n\n### Contrato\n\nEscopo `charges:read`. `{id}` é o id da SinapsePay (para o seu identificador, use a lista com `externalId`). Se está `pending`, `overdue` ou expirou há menos de um dia, pergunta ao banco na hora (no máximo uma vez a cada 5 s por cobrança) e responde já atualizada: um aviso perdido não esconde o pagamento. A resposta pode levar cerca de 3 s nesse caso: use timeout de 5 s ou mais e não consulte em laço.",
         "responses": {
           "200": {
             "description": "A cobrança como está agora",
@@ -3610,7 +3631,7 @@
         ],
         "operationId": "boletoCancelCharge",
         "summary": "Cancelar no banco",
-        "description": "**Para que serve:** tirar o boleto do banco: ele deixa de poder ser pago.\n\n**Como funciona:** só `pending` ou `overdue` (um boleto ainda `processing` responde `409 CHARGE_NOT_OPEN`: espere o registro). `202` com `canceling`; o aviso `charge.canceled` confirma.\n\n---\n\nEscopo `charges:cancel`. Só `pending` ou `overdue`. O banco deixa de aceitar o pagamento: `202` com `canceling`; o aviso `charge.canceled` confirma (`canceled`). Se o pagamento chegar antes, ele vale, a cobrança fica `paid` e `cancelRefused` diz o motivo. Corpo opcional.",
+        "description": "**Para que serve:** tirar o boleto do banco: ele deixa de poder ser pago.\n\n**Como funciona:** só `pending` ou `overdue` (um boleto ainda `processing` responde `409 CHARGE_NOT_OPEN`: espere o registro). `202` com `canceling`; o aviso `charge.canceled` confirma.\n\n### Contrato\n\nEscopo `charges:cancel`. Só `pending` ou `overdue`. O banco deixa de aceitar o pagamento: `202` com `canceling`; o aviso `charge.canceled` confirma (`canceled`). Se o pagamento chegar antes, ele vale, a cobrança fica `paid` e `cancelRefused` diz o motivo. Corpo opcional.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3654,7 +3675,7 @@
                 },
                 "examples": {
                   "reason": {
-                    "summary": "Cancelando, com motivo",
+                    "summary": "Com motivo",
                     "value": {
                       "terms": {
                         "finePercent": "2.00",
@@ -3699,7 +3720,7 @@
                     }
                   },
                   "empty": {
-                    "summary": "Cancelando, sem motivo",
+                    "summary": "Sem motivo (corpo vazio ou `{}`)",
                     "value": {
                       "terms": {
                         "finePercent": "2.00",
@@ -3743,7 +3764,7 @@
                     }
                   },
                   "long": {
-                    "summary": "Cancelando (motivo longo)",
+                    "summary": "Motivo longo (até 200)",
                     "value": {
                       "terms": {
                         "finePercent": "2.00",
@@ -3980,7 +4001,7 @@
         ],
         "operationId": "boletoMarkChargePaid",
         "summary": "Dar baixa (recebido fora do banco)",
-        "description": "**Para que serve:** registrar que o cliente pagou o boleto por outro meio, por exemplo uma transferência direta.\n\n**Como funciona:** igual à baixa manual do PIX (seção **PIX: cancelar ou dar baixa**): `paidAmount`, `paidOn` (hoje ou antes) e `method`. O boleto vira `marked_paid` e a SinapsePay pede ao banco que deixe de aceitá-lo, para ele não ser pago de novo.\n\n> **Atenção:** um boleto ainda `processing` responde `409 CHARGE_NOT_OPEN`. Espere o registro.\n\n---\n\nEscopo `charges:mark_paid`. Só `pending` ou `overdue`. Registra um pagamento recebido por fora (`source: manual`): a cobrança fica `marked_paid` e a SinapsePay pede ao banco que deixe de aceitá-la. Valor diferente do esperado entra com `divergence` (`overpaid`, `underpaid`). Se o banco ainda receber depois, o pagamento entra com `paid_after_marked_paid`.",
+        "description": "**Para que serve:** registrar que o cliente pagou o boleto por outro meio, por exemplo uma transferência direta.\n\n**Como funciona:** igual à baixa manual do PIX (seção **PIX: cancelar ou dar baixa**): `paidAmount`, `paidOn` (hoje ou antes) e `method`. O boleto vira `marked_paid` e a SinapsePay pede ao banco que deixe de aceitá-lo, para ele não ser pago de novo.\n\n> **Atenção:** um boleto ainda `processing` responde `409 CHARGE_NOT_OPEN`. Espere o registro.\n\n### Contrato\n\nEscopo `charges:mark_paid`. Só `pending` ou `overdue`. Registra um pagamento recebido por fora (`source: manual`): a cobrança fica `marked_paid` e a SinapsePay pede ao banco que deixe de aceitá-la. Valor diferente do esperado entra com `divergence` (`overpaid`, `underpaid`). Se o banco ainda receber depois, o pagamento entra com `paid_after_marked_paid`.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -4034,7 +4055,7 @@
                 },
                 "examples": {
                   "cash": {
-                    "summary": "Baixa em dinheiro",
+                    "summary": "Dinheiro, valor cheio",
                     "value": {
                       "terms": {
                         "finePercent": "2.00",
@@ -4095,7 +4116,7 @@
                     }
                   },
                   "transfer": {
-                    "summary": "Baixa por transferência",
+                    "summary": "Transferência com observação",
                     "value": {
                       "terms": {
                         "finePercent": "2.00",
@@ -4156,7 +4177,7 @@
                     }
                   },
                   "underpaid": {
-                    "summary": "Baixa com valor a menos",
+                    "summary": "Recebido a menos (acordo)",
                     "value": {
                       "terms": {
                         "finePercent": "2.00",
@@ -4432,7 +4453,7 @@
         ],
         "operationId": "boletoSimulateChargePayment",
         "summary": "Simular o pagamento (sandbox)",
-        "description": "**Para que serve:** pagar o boleto de teste pelo código.\n\n**Como funciona:** `202` na hora. O Simulador paga em seguida: `paid`, com o pagamento em `payments[]` (`source: bank_query` ou `webhook`). Exige `sk_test_` e boleto do Simulador `pending`, `overdue` ou `canceling`.\n\n---\n\nSó `sk_test_`, em cobrança do **Simulador** `pending`, `overdue` ou `canceling` (escopo `charges:create`). `202` com a cobrança como está; o Simulador paga em seguida, como um banco, e o aviso `charge.paid` sai como em produção (consulte depois: `paid`). Sem corpo e sem `Idempotency-Key`: repetir só pede de novo ao Simulador, que paga uma vez.",
+        "description": "**Para que serve:** pagar o boleto de teste pelo código.\n\n**Como funciona:** `202` na hora. O Simulador paga em seguida: `paid`, com o pagamento em `payments[]` (`source: bank_query` ou `webhook`). Exige `sk_test_` e boleto do Simulador `pending`, `overdue` ou `canceling`.\n\n### Contrato\n\nSó `sk_test_`, em cobrança do **Simulador** `pending`, `overdue` ou `canceling` (escopo `charges:create`). `202` com a cobrança como está; o Simulador paga em seguida, como um banco, e o aviso `charge.paid` sai como em produção (consulte depois: `paid`). Sem corpo e sem `Idempotency-Key`: repetir só pede de novo ao Simulador, que paga uma vez.",
         "responses": {
           "202": {
             "description": "Pedido ao Simulador",

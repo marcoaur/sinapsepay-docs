@@ -33,6 +33,13 @@ navbar-links:
     text: Criar conta grátis
     url: https://painel.sinapsepay.com.br/signup
 
+redirects:
+  # Endereços da primeira publicação (importada do Postman)
+  - source: /sinapse-pay-api-v-1/:path*
+    destination: /
+  - source: /sinapse-pay-api-v-1
+    destination: /
+
 tabs:
   guia:
     display-name: Guia
@@ -66,4 +73,22 @@ navigation:
             path: pages/producao.mdx
   - tab: api
     layout:
-      - api: Referência da API
+      - api: Endpoints
+        skip-slug: true
+        layout:
+          - pix:
+              - POST /v1/pix
+              - GET /v1/pix/{id}
+              - GET /v1/pix
+              - POST /v1/pix/{id}/simulate-payment
+              - POST /v1/pix/{id}/refunds
+              - POST /v1/pix/{id}/cancel
+              - POST /v1/pix/{id}/mark-paid
+          - boletos:
+              - POST /v1/boletos
+              - GET /v1/boletos/{id}
+              - GET /v1/boletos
+              - POST /v1/boletos/{id}/simulate-payment
+              - POST /v1/boletos/{id}/cancel
+              - POST /v1/boletos/{id}/mark-paid
+          - webhooks
